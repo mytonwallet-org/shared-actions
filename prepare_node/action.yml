@@ -32,5 +32,17 @@ runs:
 
     - name: Install dependencies
       if: inputs.dont-install-npm-packages != 'true' && steps.npm-cache.outputs.cache-hit != 'true'
-      run: npm ci
       shell: bash
+      # A git-hosted dependency's prepare sub-install intermittently hits ECONNRESET,
+      # so a transient network flake gets two more attempts before failing the build.
+      run: |
+        for i in 1 2 3; do
+          npm ci && exit 0
+          if [ "$i" -eq 3 ]; then
+            echo "::error::npm ci failed after 3 attempts"
+            exit 1
+          fi
+          echo "::warning::npm ci attempt $i failed; retrying"
+          npm cache clean --force || true
+          sleep $((i * 20))
+        done
